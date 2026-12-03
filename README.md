@@ -133,7 +133,7 @@ Settings save automatically to `chrome.storage.sync` and follow you across brows
  Page bridge ──► MapLibre / Mapbox GL layers, or iD SVG overlay
 ```
 
-- **Fetching** happens in the background service worker, so page-level CORS rules don't get in the way.
+- **Fetching** happens in the background service worker, so page-level CORS rules don't get in the way. Route requests include browser credentials. If your Dreeve instance requires authentication, sign in to it using the same Chrome profile.
 - **Caching:** route and tile payloads are kept in memory and `chrome.storage.session` for about 20 minutes, revalidated with `ETag` / `If-None-Match` when your server supports it. A fresh **Enable** after **Disable** always refetches.
 - **Rendering:** style-only changes (colour, opacity, width) update the map without re-fetching or re-parsing geometry.
 - **OpenStreetMap:** `/edit` embeds iD in an `/id` iframe; the extension hooks that iframe at boot and messages it from the popup.
