@@ -137,3 +137,7 @@ button {
     font-size: 11px;
     text-align: right;
 }
+
+#toggle[aria-disabled='true'] {
+    cursor: progress;
+}

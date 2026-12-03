@@ -335,7 +335,15 @@ function updateToggleLabel(enabled) {
 
 async function initialize() {
     versionEl.textContent = `Version ${chrome.runtime.getManifest().version}`
-    const settings = await getSettings()
+    performance.mark('dreeve:popup-initialize')
+    const [settings, tab] = await Promise.all([
+        getSettings().finally(() =>
+            performance.mark('dreeve:popup-settings-read'),
+        ),
+        getActiveTab().finally(() =>
+            performance.mark('dreeve:popup-tab-queried'),
+        ),
+    ])
     endpointInput.value = String(settings[STORAGE_KEYS.endpoint] || '')
     lineColorInput.value = String(settings[STORAGE_KEYS.lineColor] || '#ff4500')
     lineOpacityInput.value = String(settings[STORAGE_KEYS.lineOpacity] ?? 0.35)
@@ -344,9 +352,9 @@ async function initialize() {
     showTilesInput.checked = settings[STORAGE_KEYS.showTiles] !== false
     renderSportTypeCheckboxes(settings[STORAGE_KEYS.sportTypes])
     updateToggleLabel(Boolean(settings[STORAGE_KEYS.enabled]))
-    const tab = await getActiveTab()
     updateTilesHostUi(isOsmTabUrl(tab?.url))
     updateSiteEnabledUi(tab, settings[STORAGE_KEYS.siteEnabledByOrigin])
+    performance.mark('dreeve:popup-controls-ready')
 }
 
 function normalizeSportTypes(rawValue) {
@@ -585,7 +593,7 @@ async function persistAndMaybeApply(options = {}) {
     await persistInFlight
 }
 
-toggleButton.addEventListener('click', async () => {
+async function toggleOverlay() {
     const tab = await getActiveTab()
     if (!tab || typeof tab.id !== 'number') {
         setStatus('No active tab found.', true)
@@ -693,6 +701,27 @@ toggleButton.addEventListener('click', async () => {
         )
     } else {
         setStatus('Overlay disabled.')
+    }
+}
+
+toggleButton.addEventListener('click', async () => {
+    if (toggleButton.getAttribute('aria-disabled') === 'true') {
+        return
+    }
+
+    toggleButton.setAttribute('aria-disabled', 'true')
+    setStatus('Applying your overlay setting…')
+    try {
+        await toggleOverlay()
+    } catch (error) {
+        setStatus(
+            error instanceof Error
+                ? error.message
+                : 'Could not update the overlay.',
+            true,
+        )
+    } finally {
+        toggleButton.removeAttribute('aria-disabled')
     }
 })
 
