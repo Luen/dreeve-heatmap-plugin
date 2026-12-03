@@ -4,17 +4,7 @@
     }
     globalThis.__DREEVE_HEATMAP_CONTENT_SCRIPT__ = true
 
-    const STORAGE_KEYS = {
-        endpoint: 'routesEndpoint',
-        enabled: 'overlayEnabled',
-        lineColor: 'lineColor',
-        lineOpacity: 'lineOpacity',
-        lineWidth: 'lineWidth',
-        sportTypes: 'sportTypes',
-        showRoutes: 'showRoutes',
-        showTiles: 'showTiles',
-        siteEnabledByOrigin: 'siteEnabledByOrigin',
-    }
+    const { STORAGE_KEYS, DEFAULT_SETTINGS } = globalThis.DreeveSettings
 
     const BUILT_IN_HOSTS = new Set([
         'gpx.studio',
@@ -24,18 +14,6 @@
 
     const CURRENT_ROUTES_PATH = '/api/internal/heatmap/routes'
     const CURRENT_TILES_PATH = '/api/internal/heatmap/tiles'
-
-    const DEFAULT_SETTINGS = {
-        [STORAGE_KEYS.endpoint]: '',
-        [STORAGE_KEYS.enabled]: false,
-        [STORAGE_KEYS.lineColor]: '#ff4500',
-        [STORAGE_KEYS.lineOpacity]: 0.35,
-        [STORAGE_KEYS.lineWidth]: 2,
-        [STORAGE_KEYS.sportTypes]: [],
-        [STORAGE_KEYS.showRoutes]: true,
-        [STORAGE_KEYS.showTiles]: true,
-        [STORAGE_KEYS.siteEnabledByOrigin]: {},
-    }
 
     function normalizeSiteEnabledMap(raw) {
         if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {

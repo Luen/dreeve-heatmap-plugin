@@ -34,12 +34,20 @@
                 "http://studio.wanderstories.space/*",
                 "https://studio.wanderstories.space/*"
             ],
-            "js": ["src/route-normalize.js", "src/content-script.js"],
+            "js": [
+                "src/settings.js",
+                "src/route-normalize.js",
+                "src/content-script.js"
+            ],
             "run_at": "document_idle"
         },
         {
             "matches": ["*://www.openstreetmap.org/id*"],
-            "js": ["src/route-normalize.js", "src/content-script.js"],
+            "js": [
+                "src/settings.js",
+                "src/route-normalize.js",
+                "src/content-script.js"
+            ],
             "run_at": "document_end",
             "all_frames": true
         }

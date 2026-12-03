@@ -9,6 +9,7 @@
         "format:check": "prettier --check .",
         "lint": "eslint .",
         "lint:fix": "eslint . --fix",
+        "test": "node --test",
         "check": "npm run format:check && npm run lint"
     },
     "devDependencies": {

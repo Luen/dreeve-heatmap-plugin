@@ -73,6 +73,7 @@ npm install
 npm run format:check
 npm run lint
 npm run check            # format:check + lint
+npm test                 # regression tests
 ```
 
 After edits: `npm run format` and `npm run lint:fix` as needed. Code must pass Prettier and ESLint before finishing.
@@ -82,6 +83,7 @@ After edits: `npm run format` and `npm run lint:fix` as needed. Code must pass P
 - ESLint 10 flat config; Prettier for format. Do not add a second formatter.
 - Prefer **DRY** (Don't Repeat Yourself): share helpers and overlay logic across MapLibre / Mapbox / iD adapters instead of copying near-identical blocks.
 - Per-site helpers shared by the popup and background live in `src/site-access.js` (ES module: built-in hosts, `CONTENT_SCRIPT_FILES`, `siteEnabledByOrigin` parsing). When a custom site is enabled, the background registers a persistent content script for it (`chrome.scripting.registerContentScripts`, IDs prefixed `dreeve-site:`) and unregisters it when disabled; it reconciles on install, startup and `siteEnabledByOrigin` changes. `src/content-script.js` keeps its own copy of the built-in host list (classic script). Update `CONTENT_SCRIPT_FILES` and the manifest `content_scripts` together.
+- Settings keys, defaults, and validation live in `src/settings.js` (`globalThis.DreeveSettings`, no extension APIs). The content script loads it through the manifest and `CONTENT_SCRIPT_FILES`.
 - Route filtering and normalization live in `src/route-normalize.js` (`globalThis.DreeveRouteNormalize`, no extension APIs). The content script loads it first (manifest and popup `executeScript`), and the Web Worker is built from it plus `src/normalize-routes-worker.js` as one `blob:` script, so the worker and the chunked main-thread fallback cannot drift apart. Keep new filter rules in that module.
 - When touching duplicated or brittle code, **refactor for maintainability** in the same change when the risk is low and the scope stays focused. Prefer small extract/consolidate steps over drive-by rewrites.
 - Do not restore dropped support for old Dreeve heatmap endpoints.

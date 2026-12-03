@@ -13,6 +13,7 @@ export const BUILT_IN_HOSTS = new Set([
 
 /** Files injected into a page, in order (manifest, popup and dynamic registration). */
 export const CONTENT_SCRIPT_FILES = [
+    'src/settings.js',
     'src/route-normalize.js',
     'src/content-script.js',
 ]
