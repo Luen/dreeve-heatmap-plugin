@@ -116,8 +116,9 @@ function createJsonFetcher(cache) {
             headers['If-None-Match'] = prior.etag
         }
 
+        const path = new URL(endpoint).pathname
         const credentials =
-            new URL(endpoint).pathname === CURRENT_ROUTES_PATH
+            path === CURRENT_ROUTES_PATH || path === CURRENT_TILES_PATH
                 ? 'include'
                 : 'same-origin'
         const response = await withTimeout(
@@ -135,10 +136,13 @@ function createJsonFetcher(cache) {
         }
 
         if (!response.ok) {
-            return {
-                ok: false,
-                error: `Endpoint returned ${response.status} ${response.statusText}.`,
-            }
+            const error = `Endpoint returned ${response.status} ${response.statusText}.`
+            const signInHint =
+                credentials === 'include' &&
+                (response.status === 401 || response.status === 403)
+                    ? ' If your Dreeve instance requires authentication, sign in using the same Chrome profile.'
+                    : ''
+            return { ok: false, error: error + signInHint }
         }
 
         const etag = response.headers.get('ETag') || ''
