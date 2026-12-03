@@ -15,13 +15,18 @@ let routesMemoryCache = null
 /** @type {{ endpoint: string, etag: string, data: unknown, fetchedAt: number } | null} */
 let tilesMemoryCache = null
 
-function withTimeout(promise, timeoutMs) {
-    return Promise.race([
-        promise,
-        new Promise((_, reject) => {
-            setTimeout(() => reject(new Error('Request timed out')), timeoutMs)
-        }),
-    ])
+async function fetchWithDeadline(endpoint, options) {
+    const signal = AbortSignal.timeout(FETCH_TIMEOUT_MS)
+    try {
+        const response = await fetch(endpoint, { ...options, signal })
+        const rawBody = response.ok ? await response.text() : ''
+        return { response, rawBody }
+    } catch (error) {
+        if (signal.aborted) {
+            throw new Error('Heatmap request timed out.', { cause: error })
+        }
+        throw error
+    }
 }
 
 function explainJsonParseFailure(rawBody, endpoint, requiredPath) {
@@ -120,10 +125,11 @@ function createJsonFetcher(cache) {
             new URL(endpoint).pathname === CURRENT_ROUTES_PATH
                 ? 'include'
                 : 'same-origin'
-        const response = await withTimeout(
-            fetch(endpoint, { method: 'GET', headers, credentials }),
-            FETCH_TIMEOUT_MS,
-        )
+        const { response, rawBody } = await fetchWithDeadline(endpoint, {
+            method: 'GET',
+            headers,
+            credentials,
+        })
 
         if (response.status === 304 && prior?.data != null) {
             await writeCaches(
@@ -145,29 +151,13 @@ function createJsonFetcher(cache) {
         const contentType = String(response.headers.get('Content-Type') || '')
 
         let data
-        if (contentType.includes('application/json')) {
-            try {
-                data = await response.json()
-            } catch {
-                return {
-                    ok: false,
-                    error: `Endpoint response is not valid JSON (${endpoint}).`,
-                }
-            }
-        } else {
-            const rawBody = await response.text()
-            try {
-                data = JSON.parse(rawBody)
-            } catch {
-                return {
-                    ok: false,
-                    error: explainJsonParseFailure(
-                        rawBody,
-                        endpoint,
-                        cache.requiredPath,
-                    ),
-                }
-            }
+        try {
+            data = JSON.parse(rawBody)
+        } catch {
+            const error = contentType.includes('application/json')
+                ? `Endpoint response is not valid JSON (${endpoint}).`
+                : explainJsonParseFailure(rawBody, endpoint, cache.requiredPath)
+            return { ok: false, error }
         }
 
         await writeCaches(endpoint, data, etag)
