@@ -530,12 +530,8 @@ async function persistAndMaybeApply(options = {}) {
 
         const endpointChanged =
             endpoint !== String(settings[STORAGE_KEYS.endpoint] || '')
-        const sportsChanged =
-            JSON.stringify(styleAndFilter.sportTypes.slice().sort()) !==
-            JSON.stringify(
-                normalizeSportTypes(settings[STORAGE_KEYS.sportTypes]).sort(),
-            )
-        const forceRefresh = endpointChanged || sportsChanged
+        // Dreeve returns the full dataset. Sport filters run against cached data.
+        const forceRefresh = endpointChanged
 
         let response = await sendApplyToTab(
             tab.id,
