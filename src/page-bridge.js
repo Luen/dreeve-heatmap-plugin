@@ -176,16 +176,16 @@
         return { minX, minY, maxX, maxY }
     }
 
-    function bboxesIntersect(a, b) {
-        if (!a || !b) {
-            return true
+    function bboxesIntersect(feature, viewport) {
+        if (feature.maxY < viewport.minY || feature.minY > viewport.maxY) {
+            return false
         }
-        return !(
-            a.maxX < b.minX ||
-            a.minX > b.maxX ||
-            a.maxY < b.minY ||
-            a.minY > b.maxY
-        )
+
+        // An integer shift of 360° places a copy of the feature in the viewport
+        // when the first possible shift is no greater than the last possible one.
+        const firstCopy = Math.ceil((viewport.minX - feature.maxX) / 360)
+        const lastCopy = Math.floor((viewport.maxX - feature.minX) / 360)
+        return firstCopy <= lastCopy
     }
 
     function viewportBbox(padRatio = 0) {
@@ -205,13 +205,16 @@
         ) {
             return null
         }
-        const padX = padRatio > 0 ? Math.max(0.01, (east - west) * padRatio) : 0
+        const unwrappedEast =
+            east < west ? east + 360 * Math.ceil((west - east) / 360) : east
+        const padX =
+            padRatio > 0 ? Math.max(0.01, (unwrappedEast - west) * padRatio) : 0
         const padY =
             padRatio > 0 ? Math.max(0.01, (north - south) * padRatio) : 0
         return {
             minX: west - padX,
             minY: south - padY,
-            maxX: east + padX,
+            maxX: unwrappedEast + padX,
             maxY: north + padY,
         }
     }
