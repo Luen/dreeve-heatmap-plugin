@@ -116,8 +116,12 @@ function createJsonFetcher(cache) {
             headers['If-None-Match'] = prior.etag
         }
 
+        const credentials =
+            new URL(endpoint).pathname === CURRENT_ROUTES_PATH
+                ? 'include'
+                : 'same-origin'
         const response = await withTimeout(
-            fetch(endpoint, { method: 'GET', headers }),
+            fetch(endpoint, { method: 'GET', headers, credentials }),
             FETCH_TIMEOUT_MS,
         )
 
