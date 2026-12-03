@@ -742,7 +742,7 @@
             showRoutes,
             showTiles,
             routesLoaded: showRoutes,
-            tilesLoaded: showTiles,
+            tilesLoaded: showTiles && !tilesWarning,
             tilesWarning,
         })
         return {
