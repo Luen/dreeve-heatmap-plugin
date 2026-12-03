@@ -105,6 +105,9 @@
     const BRIDGE_TIMEOUT_ID_MS = 20000
     const NORMALIZE_CHUNK_SIZE = 40
     const RouteNormalize = globalThis.DreeveRouteNormalize
+    const SUPERSEDED_OVERLAY_REQUEST = Symbol()
+    let latestOverlayRequest = 0
+    let pendingBridgeMutations = 0
     let bridgeInjected = false
     /** @type {Promise<Worker | null> | null} */
     let normalizeWorkerPromise = null
@@ -517,11 +520,27 @@
         }
     }
 
-    async function applyOverlay({ endpoint, enabled, forceRefresh = false }) {
+    async function applyOverlay(
+        { endpoint, enabled, forceRefresh },
+        ensureCurrent,
+    ) {
         injectBridgeScript()
+
+        async function sendCurrentCommand(payload) {
+            ensureCurrent()
+            pendingBridgeMutations += 1
+            try {
+                const result = await sendBridgeCommand(payload)
+                ensureCurrent()
+                return result
+            } finally {
+                pendingBridgeMutations -= 1
+            }
+        }
 
         if (enabled) {
             const settingsForSite = await getSettings()
+            ensureCurrent()
             if (!isCurrentSiteEnabled(settingsForSite)) {
                 throw new Error(
                     'Extension is disabled on this site. Enable it in the popup.',
@@ -530,7 +549,9 @@
         }
 
         if (!enabled) {
-            const disableResult = await sendBridgeCommand({ action: 'disable' })
+            const disableResult = await sendCurrentCommand({
+                action: 'disable',
+            })
             if (!disableResult.ok) {
                 throw new Error(
                     disableResult.error || 'Failed to disable overlay.',
@@ -547,6 +568,7 @@
         }
 
         const settings = await getSettings()
+        ensureCurrent()
         const isOsm = isOsmIdEditorPage()
         const { showRoutes, showTiles } = readVisibilityFlags(settings, isOsm)
         const style = normalizeStyle({
@@ -557,7 +579,9 @@
         const nextSportKey = sportTypesKey(settings[STORAGE_KEYS.sportTypes])
 
         if (!showRoutes && !showTiles) {
-            const disableResult = await sendBridgeCommand({ action: 'disable' })
+            const disableResult = await sendCurrentCommand({
+                action: 'disable',
+            })
             if (!disableResult.ok) {
                 throw new Error(
                     disableResult.error || 'Failed to clear overlay.',
@@ -607,7 +631,7 @@
 
             let styleOk = !styleChanged
             if (styleChanged) {
-                const styleResult = await sendBridgeCommand({
+                const styleResult = await sendCurrentCommand({
                     action: 'updateStyle',
                     style,
                 })
@@ -622,7 +646,7 @@
             }
 
             if (styleOk && visibilityChanged) {
-                const visibilityResult = await sendBridgeCommand({
+                const visibilityResult = await sendCurrentCommand({
                     action: 'updateVisibility',
                     showRoutes,
                     showTiles,
@@ -637,10 +661,13 @@
         }
 
         const payload = await fetchRoutes(endpoint, forceRefresh)
+        ensureCurrent()
         const routes = await normalizeRoutes(payload, {
             sportTypes: settings[STORAGE_KEYS.sportTypes],
             endpoint,
         })
+
+        ensureCurrent()
 
         let tileIds = []
         let tilesWarning = ''
@@ -663,6 +690,8 @@
                 }
             }
         }
+
+        ensureCurrent()
 
         const routesToDraw = showRoutes ? routes : []
         if (
@@ -692,7 +721,7 @@
         }
 
         // OSM iD: routes only; ignore tiles payload.
-        const applyResult = await sendBridgeCommand({
+        const applyResult = await sendCurrentCommand({
             action: 'apply',
             routes: routesToDraw,
             tileIds: isOsm ? [] : tileIds,
@@ -730,15 +759,32 @@
         enabled,
         forceRefresh = false,
     ) {
+        const request = ++latestOverlayRequest
+        if (pendingBridgeMutations > 0) {
+            // A previous command may already have changed the map. The next
+            // apply must rebuild instead of trusting the previous snapshot.
+            OVERLAY_STATE.active = false
+        }
+        const ensureCurrent = () => {
+            if (request !== latestOverlayRequest) {
+                throw SUPERSEDED_OVERLAY_REQUEST
+            }
+        }
         try {
-            const result = await applyOverlay({
-                endpoint,
-                enabled,
-                forceRefresh,
-            })
+            const result = await applyOverlay(
+                { endpoint, enabled, forceRefresh },
+                ensureCurrent,
+            )
+            ensureCurrent()
             OVERLAY_STATE.lastError = ''
             return result
         } catch (error) {
+            if (
+                error === SUPERSEDED_OVERLAY_REQUEST ||
+                request !== latestOverlayRequest
+            ) {
+                return { ok: false, error: 'Overlay request was superseded.' }
+            }
             OVERLAY_STATE.lastError =
                 error instanceof Error ? error.message : 'Overlay failed.'
             clearAppliedState()
@@ -790,6 +836,19 @@
         })
         return true
     })
+    chrome.storage.onChanged.addListener((changes, areaName) => {
+        const siteChange = changes[STORAGE_KEYS.siteEnabledByOrigin]
+        if (areaName !== 'sync' || !siteChange) {
+            return
+        }
+        const origin = currentPageOrigin()
+        if (
+            isSiteEnabledForOrigin(origin, siteChange.oldValue) &&
+            !isSiteEnabledForOrigin(origin, siteChange.newValue)
+        ) {
+            void handleApplyRequested('', false)
+        }
+    })
     ;(async () => {
         // Inject immediately: OSM must restore #id-container before iD boots;
         // MapLibre/Mapbox sites need early constructor hooks.
@@ -801,7 +860,7 @@
         }
         const endpoint = String(settings[STORAGE_KEYS.endpoint] || '').trim()
         const enabled = Boolean(settings[STORAGE_KEYS.enabled])
-        if (enabled) {
+        if (enabled && latestOverlayRequest === 0) {
             await handleApplyRequested(endpoint, true, false)
         }
     })()

@@ -1227,6 +1227,25 @@
         })
     }
 
+    let overlayMutation = Promise.resolve()
+
+    function enqueueOverlayMutation(run) {
+        const mutation = overlayMutation.then(run)
+        overlayMutation = mutation.catch(() => {})
+        return mutation
+    }
+
+    function cancelPendingApply() {
+        if (STATE.pending) {
+            postResponse({
+                requestId: STATE.pending.requestId,
+                ok: false,
+                error: 'Overlay request was superseded.',
+            })
+            STATE.pending = null
+        }
+    }
+
     async function flushPending() {
         if (!STATE.pending || STATE.pending.action !== 'apply') {
             STATE.pending = null
@@ -1258,7 +1277,7 @@
         const detail = event.detail || {}
         const requestId = detail.requestId
 
-        ;(async () => {
+        const handleRequest = async () => {
             try {
                 if (!requestId) {
                     return
@@ -1276,7 +1295,7 @@
 
                 if (detail.action === 'disable') {
                     // Cancel any queued apply so a later boot does not redraw routes
-                    STATE.pending = null
+                    cancelPendingApply()
                     STATE.overlayApplied = false
                     STATE.features = []
                     STATE.routesVisible = false
@@ -1339,6 +1358,7 @@
                 }
 
                 if (!STATE.ready) {
+                    cancelPendingApply()
                     STATE.pending = {
                         action: 'apply',
                         requestId,
@@ -1365,7 +1385,12 @@
                             : 'Overlay bridge failed.',
                 })
             }
-        })()
+        }
+        if (detail.action === 'status') {
+            void handleRequest()
+        } else {
+            void enqueueOverlayMutation(handleRequest)
+        }
     })
     ;(async () => {
         try {
@@ -1377,7 +1402,7 @@
                     injectOverlayCss()
                     ensureSvgLayer(context)
                     STATE.ready = true
-                    await flushPending()
+                    await enqueueOverlayMutation(flushPending)
                 } catch (error) {
                     console.error(
                         '[dreeve] Failed to initialize iD overlay bridge:',
